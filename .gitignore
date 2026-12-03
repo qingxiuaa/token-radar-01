@@ -1,0 +1,6 @@
+out/
+out-*/
+*.tar.gz
+wallet*.json
+.env
+node_modules/
