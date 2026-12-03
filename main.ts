@@ -74,6 +74,6 @@ writeFileSync(
 );
 
 process.stdout.write(
-  `token radar: comps=${radar.fit.n}, a=${radar.fit.a}, b=${radar.fit.b}, loo_med=${radar.fit.loo.med} dex, rows=${board.length} (watchlist=${radar.counts.watchlist}, early=${radar.counts.early})\n` +
+  `token radar: comps=${radar.fit.n}, a=${radar.fit.a}, b=${radar.fit.b}, loo_med=${radar.fit.loo.med} dex, rows=${board.length} (watchlist=${radar.counts.watchlist}, outside_watchlist=${radar.counts.outside})\n` +
     `token radar: wrote board.json, data.js, dashboard (${dashFiles.length} files), screenshots (${shots.length} images), dossier.json\n`,
 );

@@ -2,13 +2,13 @@
   'use strict';
 
   const C = {
-    version: 'radar-fit-2',
+    version: 'radar-fit-3',
     comps_exclude: ['CEX'],
     exclude_categories: ['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX'],
     version_re: /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/,
     wrapped_re: /\b(wrapped|staked|staking)\b/i,
     exchange_re: /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)/,
-    n0: 5,
+    n0: 10,
     clip: 1,
     growth: { floor: -30, cap: 30, weight: 0.5 },
     maturity: { floor: 0.8, range: 0.3, days: 730, unknown: 0.95 },
@@ -28,8 +28,19 @@
     trade: new Set(['Dexs', 'Derivatives', 'Options', 'Prediction Market', 'Interest Rate Derivatives', 'OTC Marketplace', 'Synthetics']),
     stable: new Set(['Basis Trading', 'Stablecoin Wrapper', 'Dual-Token Stablecoin', 'Algo-Stables', 'Stablecoin Issuer', 'Reserve Currency', 'CeDeFi']),
     rwa: new Set(['RWA']),
-    restake: new Set(['Restaking', 'Staking Pool', 'Anchor BTC', 'Decentralized BTC']),
-    chain: new Set(['Chain', 'Payments', 'Privacy', 'Cross Chain Bridge']),
+    restake: new Set(['Restaking', 'Staking Pool', 'Anchor BTC', 'Decentralized BTC', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC']),
+    chain: new Set(['Chain', 'Payments', 'Privacy', 'Cross Chain Bridge', 'Bridge', 'Canonical Bridge']),
+  };
+
+  const SECTOR_LABELS = {
+    vault: 'Vault & Curation',
+    credit: 'Credit & CDP',
+    trade: 'Trading & Markets',
+    stable: 'Stablecoin & Basis',
+    rwa: 'RWA',
+    restake: 'Staking & Restaking',
+    chain: 'Infra & Chain',
+    other: 'Other',
   };
 
   const DAY_MS = 86_400_000;
@@ -99,16 +110,16 @@
   function catEffects(comps, curve) {
     const buckets = Object.create(null);
     for (const p of comps) {
-      if (!p.category) continue;
+      const grp = categoryGroup(p.category);
       const resid = clamp(LOG10(p.mcap_usd) - (curve.a + curve.b * LOG10(p.tvl_usd)), -C.clip, C.clip);
-      const b = buckets[p.category] || (buckets[p.category] = { sum: 0, n: 0 });
+      const b = buckets[grp] || (buckets[grp] = { sum: 0, n: 0 });
       b.sum += resid; b.n += 1;
     }
     const out = Object.create(null);
     for (const k of Object.keys(buckets).sort(cmpStr)) {
       const b = buckets[k];
       const effect = b.sum / (b.n + C.n0);
-      out[k] = { n: b.n, effect, mult: Math.pow(10, effect) };
+      out[k] = { n: b.n, effect, mult: Math.pow(10, effect), label: SECTOR_LABELS[k] || k };
     }
     return out;
   }
@@ -119,7 +130,8 @@
   }
 
   function predictLog(p, m) {
-    return m.curve.a + m.curve.b * LOG10(p.tvl_usd) + (p.category && m.cats[p.category] ? m.cats[p.category].effect : 0);
+    const g = categoryGroup(p.category);
+    return m.curve.a + m.curve.b * LOG10(p.tvl_usd) + (m.cats[g] ? m.cats[g].effect : 0);
   }
 
   function median(arr) {
@@ -185,7 +197,8 @@
   function score(p, m, asOf, isFamily, looMed) {
     const age = ageDays(asOf, p.listed_at);
     const curve = Math.pow(10, m.curve.a + m.curve.b * LOG10(p.tvl_usd));
-    const catMult = p.category && m.cats[p.category] ? m.cats[p.category].mult : 1;
+    const sector = categoryGroup(p.category);
+    const catMult = m.cats[sector] ? m.cats[sector].mult : 1;
     const rawG = typeof p.change_7d === 'number' && Number.isFinite(p.change_7d) ? p.change_7d : 0;
     const growthPct = clamp(rawG, C.growth.floor, C.growth.cap);
     const growthMult = 1 + (growthPct / 100) * C.growth.weight;
@@ -194,7 +207,7 @@
     const implied = Math.max(1, Math.round(curve * catMult * growthMult * maturityMult * familyMult * C.haircut));
     const spread = Math.pow(10, looMed || 0);
     return {
-      implied,
+      implied, sector,
       band: [Math.max(1, Math.round(implied / spread)), Math.max(1, Math.round(implied * spread))],
       age, curve, cat_mult: catMult, growth_pct: growthPct, growth_mult: growthMult,
       maturity_mult: maturityMult, family_mult: familyMult, haircut: C.haircut,
@@ -310,7 +323,7 @@
 
     const board = scored.map(({ p, fam, watch, sc, fp }, idx) => ({
       rank: idx + 1, slug: p.slug, name: p.name, implied_value_usd: sc.implied, farm_steps: fp.steps.map(stepText),
-      category: p.category, chains: p.chains, tvl_usd: p.tvl_usd, change_7d: p.change_7d, listed_at: p.listed_at,
+      category: p.category, sector: sc.sector, chains: p.chains, tvl_usd: p.tvl_usd, change_7d: p.change_7d, listed_at: p.listed_at,
       age_days: sc.age, watchlist: watch, family_flag: fam, token_status: 'records no token',
       value_parts: { curve_usd: Math.round(sc.curve), cat_mult: r4(sc.cat_mult), growth_pct: r4(sc.growth_pct), growth_mult: r4(sc.growth_mult), maturity_mult: r4(sc.maturity_mult), family_mult: r4(sc.family_mult), haircut: sc.haircut },
       band: sc.band,
@@ -318,7 +331,7 @@
     }));
 
     const rows = scored.map(({ p, fam, watch, sc, fp }, idx) => ({
-      rank: idx + 1, slug: p.slug, name: p.name, category: p.category, chains: p.chains, tvl_usd: p.tvl_usd,
+      rank: idx + 1, slug: p.slug, name: p.name, category: p.category, sector: sc.sector, chains: p.chains, tvl_usd: p.tvl_usd,
       change_7d: p.change_7d, listed_at: p.listed_at, age: sc.age, watch, family: fam, implied: sc.implied, band: sc.band,
       parts: { curve: Math.round(sc.curve), cat: r4(sc.cat_mult), gpct: r4(sc.growth_pct), growth: r4(sc.growth_mult), maturity: r4(sc.maturity_mult), family: r4(sc.family_mult), haircut: sc.haircut },
       farm: fp,
@@ -336,12 +349,12 @@
         n: model.curve.n, a: r4(model.curve.a), b: r4(model.curve.b), r2: r4(model.curve.r2), resid_sd: r4(model.curve.resid_sd),
         loo: { n: loo.n, med: r4(loo.med), within3: r4(loo.within3), within10: r4(loo.within10), spearman: r4(loo.spearman) },
         baseline: { n: base.n, med: r4(base.med), within3: r4(base.within3), within10: r4(base.within10), spearman: r4(base.spearman) },
-        cats: Object.fromEntries(Object.entries(model.cats).map(([k, v]) => [k, { n: v.n, effect: r4(v.effect), mult: r4(v.mult) }])),
+        cats: Object.fromEntries(Object.entries(model.cats).map(([k, v]) => [k, { n: v.n, effect: r4(v.effect), mult: r4(v.mult), label: v.label }])),
       },
       counts: {
         protocols: protocols.length, watchlist: snapshot.watchlist.length, records_token: recTokenCount,
         mcap_positive: protocols.filter((p) => p.mcap_usd !== null && p.mcap_usd > 0).length,
-        comps: comps.length, eligible: eligible.length, board: board.length, early: board.filter((r) => !r.watchlist).length, set_aside: saCounts,
+        comps: comps.length, eligible: eligible.length, board: board.length, outside: board.filter((r) => !r.watchlist).length, set_aside: saCounts,
       },
       rows, comps: compRows,
     };
@@ -349,7 +362,7 @@
   }
 
   root.RadarModel = {
-    C, ageDays, recordsToken, setAside, familyWords, isComp, fitCurve, catEffects, fitModel,
+    C, SECTOR_LABELS, categoryGroup, ageDays, recordsToken, setAside, familyWords, isComp, fitCurve, catEffects, fitModel,
     predictLog, looValidate, baselineMetrics, score, farmPlan, stepText, buildRadar,
   };
 })(globalThis);

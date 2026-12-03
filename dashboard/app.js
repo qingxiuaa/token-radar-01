@@ -32,6 +32,7 @@
     if (!raw) return;
     const p = new URLSearchParams(raw);
     for (const k of ['q', 'cat', 'chain', 'verdict', 'set', 'sort', 'open']) if (p.has(k)) state[k] = p.get(k);
+    if (state.set === 'early') state.set = 'outside';
     if (p.has('tab') && ['board', 'comps', 'method'].includes(p.get('tab'))) state.tab = p.get('tab');
     if (p.has('dir') && (p.get('dir') === 'asc' || p.get('dir') === 'desc')) state.dir = p.get('dir');
   }
@@ -75,7 +76,7 @@
     const totalImplied = R.rows.reduce((s, r) => s + r.implied, 0);
     const spreadX = Math.pow(10, R.fit.loo.med), baseX = Math.pow(10, R.fit.baseline.med);
     const cards = [
-      ['Ranked Board', String(R.counts.board), `${R.counts.watchlist} watch · ${R.counts.early} early`, ''],
+      ['Ranked Board', String(R.counts.board), `${R.counts.watchlist} watch · ${R.counts.outside} outside`, ''],
       ['Watchlist Cov', `${R.counts.watchlist}/${R.counts.watchlist}`, `floor ${fmtUsd(R.floor_usd)}`, 'farm'],
       ['Comps Curve', `${R.fit.n} traded`, `slope ${R.fit.b.toFixed(2)} · R² ${R.fit.r2.toFixed(2)}`, ''],
       ['LOO Med Error', `×${spreadX.toFixed(2)}`, `${R.fit.loo.med.toFixed(3)} dex (base ×${baseX.toFixed(2)})`, ''],
@@ -102,7 +103,7 @@
       if (state.chain && !r.chains.includes(state.chain)) return false;
       if (state.verdict && r.farm.verdict !== state.verdict) return false;
       if (state.set === 'watch' && !r.watch) return false;
-      if (state.set === 'early' && r.watch) return false;
+      if (state.set === 'outside' && r.watch) return false;
       if (q && !`${r.name} ${r.slug} ${r.category || ''} ${r.chains.join(' ')}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -165,11 +166,12 @@
     $('d-meta').textContent = `${r.slug} · records no token · ${r.chains.join(', ') || 'chain unspecified'}`;
     $('d-badges').innerHTML = [
       r.category ? `<span class="pill">${esc(r.category)}</span>` : '',
-      r.watch ? '<span class="pill pill-watch">WATCHLIST</span>' : '<span class="pill">EARLY RADAR</span>',
+      r.watch ? '<span class="pill pill-watch">WATCHLIST</span>' : '<span class="pill">OUTSIDE WATCHLIST</span>',
       r.family ? '<span class="pill pill-fam">FAMILY COLLISION 0.5x</span>' : '',
     ].join('');
 
     const p = r.parts;
+    const secInfo = R.fit.cats[r.sector] || { label: r.sector || 'Other', n: 0 };
     const s1 = p.curve, s2 = s1 * p.cat, s3 = s2 * p.growth, s4 = s3 * p.maturity, s5 = s4 * p.family;
     const pos = state.posBySlug[r.slug] || r.farm.position_usd;
     const fp = M.farmPlan({ name: r.name, category: r.category, chains: r.chains, tvl_usd: r.tvl_usd }, r.implied, r.age, pos);
@@ -181,7 +183,7 @@
         <div class="d-hero"><span class="d-hero-val">${fmtUsd(r.implied)}</span><span class="muted">50% LOO band: ${fmtUsd(r.band[0])} &ndash; ${fmtUsd(r.band[1])}</span></div>
         <table class="waterfall" style="margin-top:8px">
           <tr><td>1. Log-log curve @ TVL (${fmtUsd(r.tvl_usd)})</td><td class="num muted">baseline</td><td class="num">${fmtUsd(s1)}</td></tr>
-          <tr><td>2. Category effect (${esc(r.category || 'Other')})</td><td class="num">&times;${p.cat.toFixed(2)}</td><td class="num">${fmtUsd(s2)}</td></tr>
+          <tr><td>2. Sector effect (${esc(secInfo.label || r.sector)}, n=${secInfo.n})</td><td class="num">&times;${p.cat.toFixed(2)}</td><td class="num">${fmtUsd(s2)}</td></tr>
           <tr><td>3. 7d growth (${p.gpct >= 0 ? '+' : ''}${p.gpct.toFixed(1)}% clamped)</td><td class="num">&times;${p.growth.toFixed(3)}</td><td class="num">${fmtUsd(s3)}</td></tr>
           <tr><td>4. Age maturity (${r.age === null ? 'unknown' : r.age + 'd'})</td><td class="num">&times;${p.maturity.toFixed(3)}</td><td class="num">${fmtUsd(s4)}</td></tr>
           <tr><td>5. Family name collision</td><td class="num">&times;${p.family.toFixed(2)}</td><td class="num">${fmtUsd(s5)}</td></tr>
@@ -275,15 +277,15 @@
               <tr><td>Median abs error</td><td class="num pos">${loo.med.toFixed(3)} dex (&times;${Math.pow(10, loo.med).toFixed(2)})</td><td class="num">${base.med.toFixed(3)} dex (&times;${Math.pow(10, base.med).toFixed(2)})</td></tr>
               <tr><td>Within 3&times;</td><td class="num pos">${(loo.within3 * 100).toFixed(1)}%</td><td class="num">${(base.within3 * 100).toFixed(1)}%</td></tr>
               <tr><td>Within 10&times;</td><td class="num pos">${(loo.within10 * 100).toFixed(1)}%</td><td class="num">${(base.within10 * 100).toFixed(1)}%</td></tr>
-              <tr><td>Spearman &rho;</td><td class="num">${loo.spearman.toFixed(3)}</td><td class="num">${base.spearman.toFixed(3)}</td></tr>
+              <tr><td>Spearman &rho;</td><td class="num ${loo.spearman >= base.spearman ? 'pos' : ''}">${loo.spearman.toFixed(3)}</td><td class="num">${base.spearman.toFixed(3)}</td></tr>
               <tr><td>In-sample R&sup2; / SD</td><td class="num" colspan="2">${R.fit.r2.toFixed(3)} / ${R.fit.resid_sd.toFixed(3)} dex</td></tr>
             </tbody>
           </table>
-          <h2>Shrunk Category Multipliers (n0=${R.constants.n0})</h2>
+          <h2>Shrunk Sector Multipliers (8 sectors, n0=${R.constants.n0})</h2>
           <div style="max-height:170px;overflow-y:auto;border:1px solid var(--line);border-radius:4px">
             <table class="stat-tbl" style="margin:0">
-              <thead><tr><th>Category</th><th class="num">n</th><th class="num">Mult</th></tr></thead>
-              <tbody>${catEntries.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num muted">${v.n}</td><td class="num">${v.mult.toFixed(2)}&times;</td></tr>`).join('')}</tbody>
+              <thead><tr><th>Sector</th><th class="num">n</th><th class="num">Mult</th></tr></thead>
+              <tbody>${catEntries.map(([k, v]) => `<tr><td>${esc(v.label || k)}</td><td class="num muted">${v.n}</td><td class="num">${v.mult.toFixed(2)}&times;</td></tr>`).join('')}</tbody>
             </table>
           </div>
         </div>
@@ -313,10 +315,10 @@
       <tr><td>Records token (${c.mcap_positive} mcap&gt;0, ${c.comps} comps)</td><td class="num">${c.records_token}</td></tr>
       <tr><td>Set aside: Bridge/Liquid Staking/CEX</td><td class="num">${c.set_aside.category}</td></tr>
       <tr><td>Set aside: versioned / wrapped / exchange</td><td class="num">${c.set_aside.versioned + c.set_aside.wrapped + c.set_aside.exchange}</td></tr>
-      <tr><td>Eligible ranked board (${c.watchlist} watch + ${c.early} early)</td><td class="num pos">${c.board}</td></tr>
+      <tr><td>Eligible ranked board (${c.watchlist} watchlist + ${c.outside} outside watchlist)</td><td class="num pos">${c.board}</td></tr>
     </table>`;
     $('method-constants').innerHTML = `<table class="stat-tbl">
-      <tr><td>Category shrinkage (n0 / clip)</td><td class="num">${k.n0} / &plusmn;${k.clip} dex</td></tr>
+      <tr><td>Sector shrinkage (8 sectors, n0 / clip)</td><td class="num">${k.n0} / &plusmn;${k.clip} dex</td></tr>
       <tr><td>7d growth clamp &amp; weight</td><td class="num">${k.growth.floor}%..+${k.growth.cap}% &middot; ${k.growth.weight}</td></tr>
       <tr><td>Maturity range / unknown age</td><td class="num">${k.maturity.floor}..${(k.maturity.floor + k.maturity.range).toFixed(1)} (${k.maturity.days}d) / ${k.maturity.unknown}</td></tr>
       <tr><td>Family collision / Launch haircut</td><td class="num">${k.family_mult}x / ${k.haircut}x</td></tr>

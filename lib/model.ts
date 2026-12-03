@@ -73,7 +73,7 @@ export interface RadarData {
     resid_sd: number;
     loo: { n: number; med: number; within3: number; within10: number; spearman: number };
     baseline: { n: number; med: number; within3: number; within10: number; spearman: number };
-    cats: Record<string, { n: number; effect: number; mult: number }>;
+    cats: Record<string, { n: number; effect: number; mult: number; label?: string }>;
   };
   counts: {
     protocols: number;
@@ -83,7 +83,7 @@ export interface RadarData {
     comps: number;
     eligible: number;
     board: number;
-    early: number;
+    outside: number;
     set_aside: { category: number; versioned: number; wrapped: number; exchange: number };
   };
   rows: unknown[];
