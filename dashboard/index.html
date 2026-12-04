@@ -71,7 +71,7 @@
 base = 10^(a + b*log10(tvl)) * 10^u_sec * 10^(cm*(multi - mf))
 growth = 1 + 0.5*clamp(chg7d,-30,30)/100 | mat = 0.8 + 0.3*min(age,730)/730
 implied = round(base * growth * mat * (family ? 0.5 : 1) * 0.7)</pre>
-<p class="prose muted">50% band: <code>[implied/10^med, implied*10^med]</code>. Noise controls (+7d fitted, +33 cats) failed hold-outs and were dropped. Peer Tok% is empirical-Bayes.</p></article>
+<p class="prose muted">50% band: <code>[implied/10^med, implied*10^med]</code>. Controls (+33 cats, unregularized OLS) trailed hold-outs and were dropped. Peer Tok% is empirical-Bayes.</p></article>
 <article class="card"><h2>Eligibility &amp; 758-Protocol Audit</h2>
 <p class="prose">Includes all 40 sealed <code>watchlist</code> slugs plus 158 eligible pre-token protocols. Wrapped, versioned, exchange, and bridge/staking categories are excluded; rows state <em>records no token</em>.</p>
 <div id="method-counts"></div></article>
