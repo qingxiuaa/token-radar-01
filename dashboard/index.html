@@ -10,11 +10,12 @@
 <div class="shell">
 <header class="topbar">
 <div class="brand">
-<div class="brand-title"><span class="dot"></span><h1>Token Launch Radar</h1><span class="pill pill-accent" id="model-tag">radar-fit-5</span></div>
+<div class="brand-title"><span class="dot"></span><h1>Token Launch Radar</h1><span class="pill pill-accent" id="model-tag">radar-fit-6</span></div>
 <p class="sub" id="meta-line">Loading snapshot...</p>
 </div>
 <div class="verify-badge" id="verify-badge">Verifying model in-browser...</div>
 </header>
+<div class="integrity" id="integrity-strip"></div>
 <section class="kpis" id="kpis"></section>
 <nav class="tabs" role="tablist" aria-label="Dashboard sections">
 <button class="tab active" data-tab="board" role="tab" aria-selected="true">Board</button>
@@ -50,10 +51,11 @@
 <th data-sort="chain" aria-sort="none">Chains</th>
 <th data-sort="tvl" aria-sort="none" class="num">TVL</th>
 <th data-sort="chg" aria-sort="none" class="num">7d %</th>
-<th data-sort="age" aria-sort="none" class="num" title="Days since DefiLlama began tracking it with no token recorded">No-token days</th>
+<th data-sort="age" aria-sort="none" class="num">No-token days</th>
 <th data-sort="implied" aria-sort="none" class="num">Implied Value</th>
-<th data-sort="ratio" aria-sort="none" class="num">Val/TVL</th>
+<th data-sort="odds" aria-sort="none" class="num">Peer Tok%</th>
 <th data-sort="drop" aria-sort="none" class="num">Drop/$1k</th>
+<th data-sort="nethr" aria-sort="none" class="num">Net/hr</th>
 <th data-sort="verdict" aria-sort="none">Verdict</th>
 </tr>
 </thead>
@@ -62,40 +64,24 @@
 </div>
 </section>
 <section id="view-comps" class="view hidden"></section>
-<section id="view-method" class="view hidden">
-<div class="method-grid">
-<article class="card">
-<h2>Implied Valuation Model</h2>
-<p class="prose">Joint one-stage Huber-IRLS Dual-Ridge (delta=0.4 dex, sector lambda=1.25, unit-slope lambda=5) fitted on 119 traded comparables (<code>mcap_usd &gt; 0</code>, ex-CEX, LOO-validated), scored with 7d growth, maturity, family guard, and 0.7x launch haircut priors:</p>
-<pre class="formula">joint fit : min sum huber(y - a - b*log10(tvl) - u_sec) + lb*(b-1)^2 + lu*sum(u_sec^2)
-base_val  = 10 ^ (a + b * log10(tvl_usd)) * 10 ^ u_sector
-growth    = 1 + 0.5 * clamp(change_7d ?? 0, -30, 30) / 100
-maturity  = 0.8 + 0.3 * min(age_days, 730) / 730   (0.95 if listed_at null)
-family    = 0.5 if first word matches a token-bearing protocol else 1.0
-implied   = round(base_val * growth * maturity * family * 0.7)</pre>
-<p class="prose muted">Confidence band uses leave-one-out median abs log10 error: <code>[implied / 10^med, implied * 10^med]</code>. Shrinking <code>(b-1)</code> toward unit TVL elasticity counters noisy-mcap attenuation; <code>u_sector</code> captures peer spreads (0.34x-2.30x) and <code>0.7x</code> is an orthogonal pre-TGE haircut.</p>
-</article>
-<article class="card">
-<h2>Eligibility &amp; Wording</h2>
-<p class="prose">Covers every slug on the sealed <code>watchlist</code> plus all other eligible protocols passing the pre-token filter (both sub-$50M and non-watchlist protocols above $50M). Wrapped/staked products, versioned pools, exchanges, and bridge/staking categories are set aside.</p>
-<p class="prose muted"><strong>Note:</strong> DefiLlama records do not prove absence of an off-record token, so rows state <em>records no token</em>. Name-collision protocols receive 0.5x and a FAMILY badge.</p>
-<div id="method-counts"></div>
-</article>
-<article class="card">
-<h2>Model Constants (from model.js)</h2>
-<div id="method-constants"></div>
-</article>
-<article class="card">
-<h2>Farm Plan Assumptions (Hypothetical)</h2>
-<p class="prose muted">Model assumptions, not guarantees: assumes an <code>8%</code> community airdrop of implied value, diluted pro-rata across TVL on a <code>$1,000</code> deposit over 45-90 days.</p>
+<section id="view-method" class="view hidden"><div class="method-grid">
+<article class="card"><h2>Implied Valuation Model</h2>
+<p class="prose">Joint Huber-IRLS Multi-Ridge (&delta;=0.4, &lambda;u=1.15, &lambda;b=4.5, &lambda;m=35) on 119 comps, verified by LOO, Category LOCO, and Walk-Forward hold-outs:</p>
+<pre class="formula">fit: min sum huber(y - a - b*x - u_sec - cm*(multi-mf)) + lb*(b-1)^2 + lu*u^2 + lm*cm^2
+base = 10^(a + b*log10(tvl)) * 10^u_sec * 10^(cm*(multi - mf))
+growth = 1 + 0.5*clamp(chg7d,-30,30)/100 | mat = 0.8 + 0.3*min(age,730)/730
+implied = round(base * growth * mat * (family ? 0.5 : 1) * 0.7)</pre>
+<p class="prose muted">50% band: <code>[implied/10^med, implied*10^med]</code>. Noise controls (+7d fitted, +33 cats) failed hold-outs and were dropped. Peer Tok% is empirical-Bayes.</p></article>
+<article class="card"><h2>Eligibility &amp; 758-Protocol Audit</h2>
+<p class="prose">Includes all 40 sealed <code>watchlist</code> slugs plus 158 eligible pre-token protocols. Wrapped, versioned, exchange, and bridge/staking categories are excluded; rows state <em>records no token</em>.</p>
+<div id="method-counts"></div></article>
+<article class="card"><h2>Model Constants (model.js)</h2><div id="method-constants"></div></article>
+<article class="card"><h2>Farm Plan Assumptions</h2>
+<p class="prose muted">Assumes <code>8%</code> community airdrop pro-rata on TVL at <code>$1,000</code> deposit over 45-90d (live-editable in drawer).</p>
 <ul class="assump-list">
-<li><strong>Chain pick:</strong> lowest gas chain in protocol list (Ethereum $3, Bitcoin $2, Tron $1.5, L2/alt $0.25 per tx).</li>
-<li><strong>Verdicts:</strong> <code>FARM</code> &ge; 3.0x cost, <code>THIN</code> 1.0x-3.0x, <code>SKIP</code> &lt; 1.0x.</li>
-<li><strong>Live sandbox:</strong> adjust position, airdrop share and gas multiplier inside any detail drawer; break-even and FARM-threshold deposits recompute live via model.js farmPlan.</li>
-</ul>
-</article>
-</div>
-</section>
+<li><strong>Gas:</strong> lowest-fee chain (ETH $3, BTC $2, Tron $1.5, L2/alt $0.25/tx).</li>
+<li><strong>Verdicts:</strong> <code>FARM</code> &ge;3x, <code>THIN</code> 1-3x, <code>SKIP</code> &lt;1x; sorted by value or Net/hr.</li>
+</ul></article></div></section>
 </main>
 </div>
 <div class="backdrop hidden" id="backdrop"></div>

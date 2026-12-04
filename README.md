@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/token-radar-01/qingxiuaa/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/qingxiuaa/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-Pre-token DeFi launch valuation radar (`radar-fit-5`: Joint Huber-IRLS Dual-Ridge on 119 traded comparables, LOO median error 0.4758 dex, 51.3% within 3x, Spearman 0.443) with an offline vanilla HTML/CSS/JS dashboard and concrete costed farm plans for 198 protocols (40/40 watchlist covered).
+Pre-token DeFi launch valuation radar (`radar-fit-6`: Joint Huber-IRLS Multi-Ridge on 119 traded comparables, LOO median error 0.4517 dex, 52.1% within 3x, LOO ρ 0.446 / Category LOCO ρ 0.437 / Walk-Forward ρ 0.401) with an offline vanilla HTML/CSS/JS dashboard, peer-recorded token odds, per-hour net farm yields, 6-check integrity strip, and a 758-protocol accounting audit (198 ranked, 40/40 watchlist).
 
 ## Run it
 
