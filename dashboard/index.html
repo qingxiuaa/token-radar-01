@@ -10,7 +10,7 @@
 <div class="shell">
 <header class="topbar">
 <div class="brand">
-<div class="brand-title"><span class="dot"></span><h1>Token Launch Radar</h1><span class="pill pill-accent" id="model-tag">radar-fit-6</span></div>
+<div class="brand-title"><span class="dot"></span><h1>Token Launch Radar</h1><span class="pill pill-accent" id="model-tag">radar-fit-7</span></div>
 <p class="sub" id="meta-line">Loading snapshot...</p>
 </div>
 <div class="verify-badge" id="verify-badge">Verifying model in-browser...</div>
@@ -66,8 +66,8 @@
 <section id="view-comps" class="view hidden"></section>
 <section id="view-method" class="view hidden"><div class="method-grid">
 <article class="card"><h2>Implied Valuation Model</h2>
-<p class="prose">Joint Huber-IRLS Multi-Ridge (&delta;=0.4, &lambda;u=1.15, &lambda;b=4.5, &lambda;m=35) on 119 comps, verified by LOO, Category LOCO, and Walk-Forward hold-outs:</p>
-<pre class="formula">fit: min sum huber(y - a - b*x - u_sec - cm*(multi-mf)) + lb*(b-1)^2 + lu*u^2 + lm*cm^2
+<p class="prose">65% Huber-IRLS (&delta;=0.4) + 35% LAD (L1, &epsilon;=0.05) Multi-Ridge (&lambda;u=1.15, &lambda;b=4.5, &lambda;m=35) on 119 comps (LOO/LOCO/WF):</p>
+<pre class="formula">fit: 0.65*Huber(&delta;=0.4) + 0.35*LAD(&epsilon;=0.05) + lb*(b-1)^2 + lu*u^2 + lm*cm^2
 base = 10^(a + b*log10(tvl)) * 10^u_sec * 10^(cm*(multi - mf))
 growth = 1 + 0.5*clamp(chg7d,-30,30)/100 | mat = 0.8 + 0.3*min(age,730)/730
 implied = round(base * growth * mat * (family ? 0.5 : 1) * 0.7)</pre>

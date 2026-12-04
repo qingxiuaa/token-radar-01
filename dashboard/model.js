@@ -2,7 +2,7 @@
   'use strict';
 
   const C = {
-    version: 'radar-fit-6',
+    version: 'radar-fit-7',
     comps_exclude: ['CEX'],
     exclude_categories: ['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX'],
     version_re: /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/,
@@ -13,6 +13,8 @@
     slope_lambda: 4.5,
     multi_lambda: 35,
     irls_iters: 30,
+    lad_alpha: 0.35,
+    lad_eps: 0.05,
     odds_prior: 5,
     growth: { floor: -30, cap: 30, weight: 0.5 },
     maturity: { floor: 0.8, range: 0.3, days: 730, unknown: 0.95 },
@@ -28,19 +30,19 @@
 
   const CAT_GROUPS = {
     vault: new Set(['Risk Curators', 'Onchain Capital Allocator', 'Yield Aggregator', 'Yield', 'Liquidity Manager', 'Leveraged Farming', 'Farm', 'Options Vault', 'Indexes']),
-    credit: new Set(['Lending', 'CDP', 'CDP Manager', 'Uncollateralized Lending', 'Collateral Markets', 'Collateral Management']),
+    credit: new Set(['Lending', 'CDP', 'CDP Manager', 'Uncollateralized Lending', 'Collateral Markets', 'Collateral Management', 'Dual-Token Stablecoin', 'Algo-Stables', 'Stablecoin Issuer', 'Reserve Currency', 'Stablecoin Wrapper']),
     trade: new Set(['Dexs', 'Derivatives', 'Options', 'Prediction Market', 'Interest Rate Derivatives', 'OTC Marketplace', 'Synthetics']),
-    stable: new Set(['Basis Trading', 'Stablecoin Wrapper', 'Dual-Token Stablecoin', 'Algo-Stables', 'Stablecoin Issuer', 'Reserve Currency', 'CeDeFi']),
+    stable: new Set(['Basis Trading', 'CeDeFi']),
     rwa: new Set(['RWA']),
     restake: new Set(['Restaking', 'Staking Pool', 'Anchor BTC', 'Decentralized BTC', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC']),
-    chain: new Set(['Chain', 'Payments', 'Privacy', 'Cross Chain Bridge', 'Bridge', 'Canonical Bridge']),
+    chain: new Set(['Chain', 'Privacy', 'Cross Chain Bridge', 'Bridge', 'Canonical Bridge']),
   };
 
   const SECTOR_LABELS = {
     vault: 'Vault & Curation',
     credit: 'Credit & CDP',
     trade: 'Trading & Markets',
-    stable: 'Stablecoin & Basis',
+    stable: 'Basis & Carry',
     rwa: 'RWA',
     restake: 'Staking & Restaking',
     chain: 'Infra & Chain',
@@ -102,50 +104,68 @@
 
   function fitModel(comps, opts) {
     const o = opts || {}, n = comps.length;
-    const xs = new Array(n), ys = new Array(n), gs = new Array(n), ms = new Array(n), cs = new Array(n), g7 = new Array(n), w = new Array(n).fill(1);
-    const cnt = Object.create(null), u = Object.create(null), vf = Object.create(null);
-    for (const s of SECTORS) { cnt[s] = 0; u[s] = 0; }
+    const xs = new Array(n), ys = new Array(n), gs = new Array(n), ms = new Array(n), cs = new Array(n), g7 = new Array(n);
+    const cnt = Object.create(null), fineSet = Object.create(null);
+    for (const s of SECTORS) cnt[s] = 0;
     let mf = 0;
     for (let i = 0; i < n; i++) {
       xs[i] = LOG10(comps[i].tvl_usd); ys[i] = LOG10(comps[i].mcap_usd);
       const g = categoryGroup(comps[i].category);
       gs[i] = g; cnt[g]++; ms[i] = isMulti(comps[i]); mf += ms[i];
-      cs[i] = comps[i].category || 'Other'; vf[cs[i]] = 0; g7[i] = clampG(comps[i]) / 100;
+      cs[i] = comps[i].category || 'Other'; fineSet[cs[i]] = 0; g7[i] = clampG(comps[i]) / 100;
     }
     mf /= (n || 1);
-    const fineKeys = o.useFine ? Object.keys(vf) : [], delta = C.huber_delta, lam = C.ridge_lambda, lb = C.slope_lambda;
-    let a = 0, b = 1, cm = 0, cg = 0;
-    const adjAt = (i) => u[gs[i]] + cm * (ms[i] - mf) + cg * g7[i] + (o.useFine ? vf[cs[i]] : 0);
-    for (let it = 0; it < C.irls_iters; it++) {
-      let sw = 0, mx = 0, my = 0, sxy = 0, sxx = 0;
-      for (let i = 0; i < n; i++) { sw += w[i]; mx += w[i] * xs[i]; my += w[i] * (ys[i] - adjAt(i)); }
-      mx /= sw; my /= sw;
-      for (let i = 0; i < n; i++) { const dx = xs[i] - mx; sxy += w[i] * dx * (ys[i] - adjAt(i) - my); sxx += w[i] * dx * dx; }
-      b = (sxy + lb) / (sxx + lb); a = my - b * mx;
-      const num = Object.create(null), den = Object.create(null);
-      for (const s of SECTORS) { num[s] = 0; den[s] = lam; }
-      for (let i = 0; i < n; i++) { const g = gs[i]; num[g] += w[i] * (ys[i] - a - b * xs[i] - (adjAt(i) - u[g])); den[g] += w[i]; }
-      for (const s of SECTORS) u[s] = num[s] / den[s];
-      if (!o.noMulti) {
-        let nm = 0, dm = C.multi_lambda;
-        for (let i = 0; i < n; i++) { const df = ms[i] - mf; nm += w[i] * df * (ys[i] - a - b * xs[i] - u[gs[i]] - cg * g7[i]); dm += w[i] * df * df; }
-        cm = nm / dm;
+    const fineKeys = o.useFine ? Object.keys(fineSet) : [], delta = C.huber_delta, lam = C.ridge_lambda, lb = C.slope_lambda;
+    const runPass = (isLad) => {
+      const w = new Array(n).fill(1), u = Object.create(null), vf = Object.create(null);
+      for (const s of SECTORS) u[s] = 0;
+      for (const k of fineKeys) vf[k] = 0;
+      let a = 0, b = 1, cm = 0, cg = 0;
+      const adj = (i) => u[gs[i]] + cm * (ms[i] - mf) + cg * g7[i] + (o.useFine ? vf[cs[i]] : 0);
+      for (let it = 0; it < C.irls_iters; it++) {
+        let sw = 0, mx = 0, my = 0, sxy = 0, sxx = 0;
+        for (let i = 0; i < n; i++) { sw += w[i]; mx += w[i] * xs[i]; my += w[i] * (ys[i] - adj(i)); }
+        mx /= sw; my /= sw;
+        for (let i = 0; i < n; i++) { const dx = xs[i] - mx; sxy += w[i] * dx * (ys[i] - adj(i) - my); sxx += w[i] * dx * dx; }
+        b = (sxy + lb) / (sxx + lb); a = my - b * mx;
+        const num = Object.create(null), den = Object.create(null);
+        for (const s of SECTORS) { num[s] = 0; den[s] = lam; }
+        for (let i = 0; i < n; i++) { const g = gs[i]; num[g] += w[i] * (ys[i] - a - b * xs[i] - (adj(i) - u[g])); den[g] += w[i]; }
+        for (const s of SECTORS) u[s] = num[s] / den[s];
+        if (!o.noMulti) {
+          let nm = 0, dm = C.multi_lambda;
+          for (let i = 0; i < n; i++) { const df = ms[i] - mf; nm += w[i] * df * (ys[i] - a - b * xs[i] - u[gs[i]] - cg * g7[i]); dm += w[i] * df * df; }
+          cm = nm / dm;
+        }
+        if (o.useGrowth) {
+          let ng = 0, dg = 15;
+          for (let i = 0; i < n; i++) { ng += w[i] * g7[i] * (ys[i] - a - b * xs[i] - u[gs[i]] - cm * (ms[i] - mf)); dg += w[i] * g7[i] * g7[i]; }
+          cg = ng / dg;
+        }
+        if (o.useFine) for (const k of fineKeys) {
+          let nf = 0, dfn = 15;
+          for (let i = 0; i < n; i++) if (cs[i] === k) { nf += w[i] * (ys[i] - a - b * xs[i] - u[gs[i]] - cm * (ms[i] - mf)); dfn += w[i]; }
+          vf[k] = nf / dfn;
+        }
+        for (let i = 0; i < n; i++) {
+          const e = Math.abs(ys[i] - (a + b * xs[i] + adj(i)));
+          w[i] = isLad ? 1 / Math.max(C.lad_eps, e) : (e <= delta ? 1 : delta / e);
+        }
       }
-      if (o.useGrowth) {
-        let ng = 0, dg = 15;
-        for (let i = 0; i < n; i++) { ng += w[i] * g7[i] * (ys[i] - a - b * xs[i] - u[gs[i]] - cm * (ms[i] - mf)); dg += w[i] * g7[i] * g7[i]; }
-        cg = ng / dg;
-      }
-      if (o.useFine) for (const k of fineKeys) {
-        let nf = 0, dfn = 15;
-        for (let i = 0; i < n; i++) if (cs[i] === k) { nf += w[i] * (ys[i] - a - b * xs[i] - u[gs[i]] - cm * (ms[i] - mf)); dfn += w[i]; }
-        vf[k] = nf / dfn;
-      }
-      for (let i = 0; i < n; i++) { const e = Math.abs(ys[i] - (a + b * xs[i] + adjAt(i))); w[i] = e <= delta ? 1 : delta / e; }
-    }
+      return { a, b, cm, cg, u, vf };
+    };
+    const h = runPass(false), l = o.noLad ? h : runPass(true), al = o.noLad ? 0 : C.lad_alpha;
+    const a = (1 - al) * h.a + al * l.a, b = (1 - al) * h.b + al * l.b;
+    const cm = (1 - al) * h.cm + al * l.cm, cg = (1 - al) * h.cg + al * l.cg;
+    const u = Object.create(null), vf = Object.create(null);
+    for (const s of SECTORS) u[s] = (1 - al) * h.u[s] + al * l.u[s];
+    if (o.useFine) for (const k of fineKeys) vf[k] = (1 - al) * h.vf[k] + al * l.vf[k];
     const myAll = ys.reduce((p, q) => p + q, 0) / (n || 1);
     let rss = 0, tss = 0;
-    for (let i = 0; i < n; i++) { const e = ys[i] - (a + b * xs[i] + adjAt(i)); rss += e * e; tss += (ys[i] - myAll) * (ys[i] - myAll); }
+    for (let i = 0; i < n; i++) {
+      const e = ys[i] - (a + b * xs[i] + u[gs[i]] + cm * (ms[i] - mf) + cg * g7[i] + (o.useFine ? vf[cs[i]] : 0));
+      rss += e * e; tss += (ys[i] - myAll) * (ys[i] - myAll);
+    }
     const cats = Object.create(null);
     for (const s of SECTORS.slice().sort(cmpStr)) if (cnt[s] > 0) cats[s] = { n: cnt[s], effect: u[s], mult: Math.pow(10, u[s]), label: SECTOR_LABELS[s] || s };
     return { curve: { n, a, b, cm, mf, cg, single_mult: Math.pow(10, -cm * mf), multi_mult: Math.pow(10, cm * (1 - mf)), r2: tss > 0 ? 1 - rss / tss : 0, resid_sd: n > 2 ? Math.sqrt(rss / (n - 2)) : 0 }, cats, fines: o.useFine ? vf : null };
@@ -243,8 +263,9 @@
 
   function ablationSummary(comps) {
     return [
-      { label: 'radar-fit-6 (+Multi)', tag: 'KEPT', opts: {} },
-      { label: 'fit-5 (no multichain)', tag: 'ABL', opts: { noMulti: true } },
+      { label: 'radar-fit-7 (Huber+LAD)', tag: 'KEPT', opts: {} },
+      { label: 'Huber-only (no LAD)', tag: 'ABL', opts: { noLad: true } },
+      { label: 'no multichain', tag: 'ABL', opts: { noMulti: true } },
       { label: '+33 fine categories', tag: 'DROP', opts: { useFine: true } },
       { label: '+Fitted 7d growth', tag: 'DROP', opts: { useGrowth: true } },
     ].map((s) => ({ label: s.label, tag: s.tag, loo: looValidate(comps, s.opts), loco: locoValidate(comps, s.opts), wf: walkForwardValidate(comps, s.opts) }));
