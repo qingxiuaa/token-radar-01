@@ -6,7 +6,7 @@
 
   const state = {
     tab: 'board', q: '', cat: '', chain: '', verdict: '', set: '',
-    sort: 'rank', dir: 'asc', open: '', compSort: 'mcap', compDir: 'desc',
+    sort: 'rank', dir: 'asc', open: '', compSort: 'tvl', compDir: 'desc',
     posBySlug: Object.create(null), share: 8, gasMult: 1,
   };
 
@@ -115,20 +115,25 @@
     const keyVal = {
       tvl: (r) => r.tvl_usd, chg: (r) => r.change_7d ?? -9999, age: (r) => r.age ?? -1,
       implied: (r) => r.implied, ratio: (r) => r.implied / r.tvl_usd, drop: (r) => r.farm.expected_drop_usd,
-      verdict: (r) => vOrd[r.farm.verdict], rank: (r) => r.rank,
+      verdict: (r) => r.farm.ratio, rank: (r) => r.rank,
     };
     return out.sort((a, b) => {
       if (state.sort === 'name') return dir * a.name.localeCompare(b.name);
       if (state.sort === 'chain') return dir * (a.chains[0] || '').localeCompare(b.chains[0] || '');
       const fn = keyVal[state.sort] || keyVal.rank;
       const d = fn(a) - fn(b);
-      return d !== 0 ? dir * d : a.rank - b.rank;
+      if (d !== 0) return dir * d;
+      if (state.sort === 'verdict' && vOrd[a.farm.verdict] !== vOrd[b.farm.verdict]) {
+        return dir * (vOrd[a.farm.verdict] - vOrd[b.farm.verdict]);
+      }
+      return a.rank - b.rank;
     });
   }
 
   function renderBoard() {
     const rows = filteredRows();
-    $('row-count').textContent = `${rows.length} of ${R.rows.length}`;
+    const subImplied = rows.reduce((s, r) => s + r.implied, 0);
+    $('row-count').textContent = `${rows.length} of ${R.rows.length} · ${fmtUsd(subImplied)} implied`;
     const maxLog = Math.log10(R.rows[0] ? R.rows[0].implied : 1);
     document.querySelectorAll('#board-tbl th[data-sort]').forEach((th) => {
       const k = th.getAttribute('data-sort');
@@ -152,7 +157,7 @@
         <td class="num"><div class="imp-cell"><span class="imp-val">${fmtUsd(r.implied)}</span><div class="bar-track"><div class="bar-fill" style="width:${barW}%"></div></div></div></td>
         <td class="num">${(r.implied / r.tvl_usd).toFixed(2)}x</td>
         <td class="num">$${r.farm.expected_drop_usd.toFixed(2)}</td>
-        <td><span class="pill ${vCls}">${r.farm.verdict}</span></td>
+        <td style="white-space:nowrap"><span class="pill ${vCls}">${r.farm.verdict}</span><span class="mult-lbl">${r.farm.ratio.toFixed(1)}&times;</span></td>
       </tr>`;
     }).join('');
   }
@@ -252,9 +257,10 @@
 
   function renderComps() {
     const view = $('view-comps'), W = 640, H = 360, PL = 56, PR = 18, PT = 18, PB = 42;
-    const minX = 6.5, maxX = 10.6, minY = 4.5, maxY = 10.8;
-    const px = (lx) => PL + ((lx - minX) / (maxX - minX)) * (W - PL - PR);
-    const py = (ly) => H - PB - ((ly - minY) / (maxY - minY)) * (H - PT - PB);
+    const minX = 6.5, maxX = 10.6, minY = 4.2, maxY = 10.6;
+    const clampAxis = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const px = (lx) => PL + ((clampAxis(lx, minX, maxX) - minX) / (maxX - minX)) * (W - PL - PR);
+    const py = (ly) => H - PB - ((clampAxis(ly, minY, maxY) - minY) / (maxY - minY)) * (H - PT - PB);
     const lbls = { 5: '$100K', 6: '$1M', 7: '$10M', 8: '$100M', 9: '$1B', 10: '$10B' };
     const grid = [];
     for (let p = 7; p <= 10; p++) {
@@ -265,6 +271,9 @@
       const y = py(p).toFixed(1);
       grid.push(`<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="#1d273b" stroke-width="1"/><text x="${PL - 6}" y="${(+y + 3).toFixed(1)}" fill="#8a97ab" font-size="10" text-anchor="end">${lbls[p]}</text>`);
     }
+    const logBase = Math.log10(R.constants.baseline_multiple);
+    const bx1 = Math.max(minX, minY - logBase), bx2 = Math.min(maxX, maxY - logBase);
+    const baseSvg = `<line x1="${px(bx1).toFixed(1)}" y1="${py(logBase + bx1).toFixed(1)}" x2="${px(bx2).toFixed(1)}" y2="${py(logBase + bx2).toFixed(1)}" stroke="#60708a" stroke-width="1.3" stroke-dasharray="2 3"/>`;
     const lineSvg = `<line x1="${px(minX).toFixed(1)}" y1="${py(R.fit.a + R.fit.b * minX).toFixed(1)}" x2="${px(maxX).toFixed(1)}" y2="${py(R.fit.a + R.fit.b * maxX).toFixed(1)}" stroke="#7db4ff" stroke-width="2" stroke-dasharray="5 4"/>`;
     const dots = R.comps.map((c) => {
       const err = Math.abs(Math.log10(c.mcap) - c.loo_log);
@@ -275,7 +284,7 @@
       const x = px(Math.log10(r.tvl_usd)), y = py(Math.log10(r.implied));
       return `<polygon points="${x.toFixed(1)},${(y - 3.5).toFixed(1)} ${(x + 3.5).toFixed(1)},${y.toFixed(1)} ${x.toFixed(1)},${(y + 3.5).toFixed(1)} ${(x - 3.5).toFixed(1)},${y.toFixed(1)}" fill="none" stroke="#f5b544" stroke-width="1.2" opacity="0.75"><title>${esc(r.name)} | Implied ${fmtUsd(r.implied)}</title></polygon>`;
     }).join('');
-    const svg = `<svg viewBox="0 0 ${W} ${H}">${grid.join('')}<rect x="${PL}" y="${PT}" width="${W - PL - PR}" height="${H - PT - PB}" fill="none" stroke="#243049" stroke-width="1"/>${lineSvg}${dots}${pre}<text x="${(PL + W - PR) / 2}" y="${H - 8}" fill="#8a97ab" font-size="11" text-anchor="middle">Protocol TVL (log10 USD)</text><text x="14" y="${(PT + H - PB) / 2}" fill="#8a97ab" font-size="11" text-anchor="middle" transform="rotate(-90 14 ${(PT + H - PB) / 2})">Mcap / Implied (log10 USD)</text></svg>`;
+    const svg = `<svg viewBox="0 0 ${W} ${H}">${grid.join('')}<rect x="${PL}" y="${PT}" width="${W - PL - PR}" height="${H - PT - PB}" fill="none" stroke="#243049" stroke-width="1"/>${baseSvg}${lineSvg}${dots}${pre}<text x="${(PL + W - PR) / 2}" y="${H - 8}" fill="#8a97ab" font-size="11" text-anchor="middle">Protocol TVL (log10 USD)</text><text x="14" y="${(PT + H - PB) / 2}" fill="#8a97ab" font-size="11" text-anchor="middle" transform="rotate(-90 14 ${(PT + H - PB) / 2})">Mcap / Implied (log10 USD)</text></svg>`;
 
     const loo = R.fit.loo, base = R.fit.baseline;
     const catEntries = Object.entries(R.fit.cats).sort((a, b) => b[1].mult - a[1].mult);
@@ -286,6 +295,7 @@
       if (state.compSort === 'err') return cDir * (Math.abs(Math.log10(a.mcap) - a.loo_log) - Math.abs(Math.log10(b.mcap) - b.loo_log));
       return cDir * (a.mcap - b.mcap);
     });
+    const cSort = (k) => (state.compSort === k ? (state.compDir === 'asc' ? 'ascending' : 'descending') : 'none');
 
     view.innerHTML = `
       <div class="comps-top">
@@ -297,6 +307,7 @@
             <span class="leg-item"><span class="dot" style="background:#f5b544"></span>3&times;-10&times;</span>
             <span class="leg-item"><span class="dot" style="background:#ef6b73"></span>&gt;10&times;</span>
             <span class="leg-item"><span class="dot" style="background:#7db4ff"></span>Fit: ${R.fit.a.toFixed(3)} + ${R.fit.b.toFixed(3)}&middot;log10(TVL)</span>
+            <span class="leg-item"><span class="dot" style="background:#60708a"></span>0.25&times;TVL baseline</span>
             <span class="leg-item"><span class="dot" style="background:transparent;border:1.5px solid #f5b544"></span>Pre-token (top 60)</span>
           </div>
         </div>
@@ -313,7 +324,7 @@
             </tbody>
           </table>
           <h2>Shrunk Sector Multipliers (8 sectors, n0=${R.constants.n0})</h2>
-          <div style="max-height:170px;overflow-y:auto;border:1px solid var(--line);border-radius:4px">
+          <div style="border:1px solid var(--line);border-radius:4px">
             <table class="stat-tbl" style="margin:0">
               <thead><tr><th>Sector</th><th class="num">n</th><th class="num">Mult</th></tr></thead>
               <tbody>${catEntries.map(([k, v]) => `<tr><td>${esc(v.label || k)}</td><td class="num muted">${v.n}</td><td class="num">${v.mult.toFixed(2)}&times;</td></tr>`).join('')}</tbody>
@@ -323,10 +334,13 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th data-csort="name">Comparable Protocol</th><th>Category</th><th data-csort="tvl" class="num">TVL</th><th data-csort="mcap" class="num">Market Cap</th><th class="num">Fitted Mcap</th><th class="num">LOO Pred</th><th data-csort="err" class="num">LOO Ratio</th></tr></thead>
+          <thead><tr><th data-csort="name" aria-sort="${cSort('name')}">Comparable Protocol</th><th>Category</th><th>Sector</th><th data-csort="tvl" aria-sort="${cSort('tvl')}" class="num">TVL</th><th data-csort="mcap" aria-sort="${cSort('mcap')}" class="num">Market Cap</th><th class="num">Fitted Mcap</th><th class="num">LOO Pred</th><th data-csort="err" aria-sort="${cSort('err')}" class="num">LOO Error</th></tr></thead>
           <tbody>${sortedComps.map((c) => {
-            const ratio = c.mcap / Math.pow(10, c.loo_log);
-            return `<tr><td class="proto-name">${esc(c.name)}</td><td><span class="pill">${esc(c.category || '—')}</span></td><td class="num">${fmtUsd(c.tvl)}</td><td class="num">${fmtUsd(c.mcap)}</td><td class="num">${fmtUsd(Math.pow(10, c.fit_log))}</td><td class="num">${fmtUsd(Math.pow(10, c.loo_log))}</td><td class="num">${ratio >= 1 ? ratio.toFixed(2) + 'x' : (1 / ratio).toFixed(2) + 'x low'}</td></tr>`;
+            const errDex = Math.abs(Math.log10(c.mcap) - c.loo_log);
+            const mult = Math.pow(10, errDex);
+            const cls = errDex <= Math.log10(3) ? 'pos' : errDex > 1 ? 'neg' : '';
+            const sec = M.SECTOR_LABELS[M.categoryGroup(c.category)] || 'Other';
+            return `<tr><td class="proto-name">${esc(c.name)}</td><td><span class="pill">${esc(c.category || '—')}</span></td><td class="muted">${esc(sec)}</td><td class="num">${fmtUsd(c.tvl)}</td><td class="num">${fmtUsd(c.mcap)}</td><td class="num">${fmtUsd(Math.pow(10, c.fit_log))}</td><td class="num">${fmtUsd(Math.pow(10, c.loo_log))}</td><td class="num ${cls}">&times;${mult.toFixed(2)}</td></tr>`;
           }).join('')}</tbody>
         </table>
       </div>`;
@@ -401,6 +415,18 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeDrawer();
       if (e.key === '/' && document.activeElement !== $('q') && state.tab === 'board') { e.preventDefault(); $('q').focus(); }
+      if (state.open && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !['INPUT', 'SELECT'].includes((document.activeElement || {}).tagName)) {
+        const list = filteredRows();
+        const at = list.findIndex((x) => x.slug === state.open);
+        if (at >= 0) {
+          const next = list[e.key === 'ArrowDown' ? at + 1 : at - 1];
+          if (next) {
+            e.preventDefault();
+            state.open = next.slug;
+            writeHash(); renderBoard(); renderDrawer();
+          }
+        }
+      }
     });
   }
 
