@@ -73,7 +73,7 @@ growth    = 1 + 0.5 * clamp(change_7d ?? 0, -30, 30) / 100
 maturity  = 0.8 + 0.3 * min(age_days, 730) / 730   (0.95 if listed_at null)
 family    = 0.5 if first word matches a token-bearing protocol else 1.0
 implied   = round(curve * sector_m * growth * maturity * family * 0.7)</pre>
-<p class="prose muted">Confidence band uses leave-one-out median abs log10 error: <code>[implied / 10^med, implied * 10^med]</code>.</p>
+<p class="prose muted">Confidence band uses leave-one-out median abs log10 error: <code>[implied / 10^med, implied * 10^med]</code>. <code>sector_m</code> captures traded peer spreads (0.61x-1.57x); <code>0.7x</code> is an orthogonal pre-TGE haircut.</p>
 </article>
 <article class="card">
 <h2>Eligibility &amp; Wording</h2>
