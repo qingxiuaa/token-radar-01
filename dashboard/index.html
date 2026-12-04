@@ -10,7 +10,7 @@
 <div class="shell">
 <header class="topbar">
 <div class="brand">
-<div class="brand-title"><span class="dot"></span><h1>Token Launch Radar</h1><span class="pill pill-accent" id="model-tag">radar-fit-4</span></div>
+<div class="brand-title"><span class="dot"></span><h1>Token Launch Radar</h1><span class="pill pill-accent" id="model-tag">radar-fit-5</span></div>
 <p class="sub" id="meta-line">Loading snapshot...</p>
 </div>
 <div class="verify-badge" id="verify-badge">Verifying model in-browser...</div>
@@ -66,14 +66,14 @@
 <div class="method-grid">
 <article class="card">
 <h2>Implied Valuation Model</h2>
-<p class="prose">Joint one-stage Huber-IRLS Ridge (delta=0.7 dex, lambda=20) fitted on 119 traded comparables (<code>mcap_usd &gt; 0</code>, ex-CEX, LOO-validated), scored with 7d growth, maturity, family guard, and 0.7x launch haircut priors:</p>
-<pre class="formula">joint fit : min sum huber(y - a - b*log10(tvl) - u_sec) + lam*sum(u_sec^2)
+<p class="prose">Joint one-stage Huber-IRLS Dual-Ridge (delta=0.4 dex, sector lambda=1.25, unit-slope lambda=5) fitted on 119 traded comparables (<code>mcap_usd &gt; 0</code>, ex-CEX, LOO-validated), scored with 7d growth, maturity, family guard, and 0.7x launch haircut priors:</p>
+<pre class="formula">joint fit : min sum huber(y - a - b*log10(tvl) - u_sec) + lb*(b-1)^2 + lu*sum(u_sec^2)
 base_val  = 10 ^ (a + b * log10(tvl_usd)) * 10 ^ u_sector
 growth    = 1 + 0.5 * clamp(change_7d ?? 0, -30, 30) / 100
 maturity  = 0.8 + 0.3 * min(age_days, 730) / 730   (0.95 if listed_at null)
 family    = 0.5 if first word matches a token-bearing protocol else 1.0
 implied   = round(base_val * growth * maturity * family * 0.7)</pre>
-<p class="prose muted">Confidence band uses leave-one-out median abs log10 error: <code>[implied / 10^med, implied * 10^med]</code>. <code>u_sector</code> captures traded peer spreads (0.70x-1.41x); <code>0.7x</code> is an orthogonal pre-TGE haircut.</p>
+<p class="prose muted">Confidence band uses leave-one-out median abs log10 error: <code>[implied / 10^med, implied * 10^med]</code>. Shrinking <code>(b-1)</code> toward unit TVL elasticity counters noisy-mcap attenuation; <code>u_sector</code> captures peer spreads (0.34x-2.30x) and <code>0.7x</code> is an orthogonal pre-TGE haircut.</p>
 </article>
 <article class="card">
 <h2>Eligibility &amp; Wording</h2>

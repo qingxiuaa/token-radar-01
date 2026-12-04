@@ -2,14 +2,15 @@
   'use strict';
 
   const C = {
-    version: 'radar-fit-4',
+    version: 'radar-fit-5',
     comps_exclude: ['CEX'],
     exclude_categories: ['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX'],
     version_re: /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/,
     wrapped_re: /\b(wrapped|staked|staking)\b/i,
     exchange_re: /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)/,
-    huber_delta: 0.7,
-    ridge_lambda: 20,
+    huber_delta: 0.4,
+    ridge_lambda: 1.25,
+    slope_lambda: 5,
     irls_iters: 30,
     growth: { floor: -30, cap: 30, weight: 0.5 },
     maturity: { floor: 0.8, range: 0.3, days: 730, unknown: 0.95 },
@@ -100,15 +101,15 @@
       gs[i] = g;
       cnt[g] += 1;
     }
-    let a = 0, b = 0;
-    const delta = C.huber_delta, lam = C.ridge_lambda;
+    let a = 0, b = 1;
+    const delta = C.huber_delta, lam = C.ridge_lambda, lb = C.slope_lambda;
     for (let it = 0; it < C.irls_iters; it++) {
       let sw = 0, mx = 0, my = 0;
       for (let i = 0; i < n; i++) { sw += w[i]; mx += w[i] * xs[i]; my += w[i] * (ys[i] - u[gs[i]]); }
       mx /= sw; my /= sw;
       let sxy = 0, sxx = 0;
       for (let i = 0; i < n; i++) { const dx = xs[i] - mx; sxy += w[i] * dx * ((ys[i] - u[gs[i]]) - my); sxx += w[i] * dx * dx; }
-      b = sxx > 0 ? sxy / sxx : 0;
+      b = (sxy + lb) / (sxx + lb);
       a = my - b * mx;
       const num = Object.create(null), den = Object.create(null);
       for (const s of SECTORS) { num[s] = 0; den[s] = lam; }
