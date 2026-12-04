@@ -7,7 +7,7 @@
   const state = {
     tab: 'board', q: '', cat: '', chain: '', verdict: '', set: '',
     sort: 'rank', dir: 'asc', open: '', compSort: 'mcap', compDir: 'desc',
-    posBySlug: Object.create(null),
+    posBySlug: Object.create(null), share: 8, gasMult: 1,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -20,6 +20,10 @@
     if (a >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
     if (a >= 1e3) return '$' + (n / 1e3).toFixed(1) + 'K';
     return '$' + n.toFixed(n < 100 && !Number.isInteger(n) ? 2 : 0);
+  }
+
+  function fmtMins(m) {
+    return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`;
   }
 
   function fmtPct(v) {
@@ -78,7 +82,7 @@
     const cards = [
       ['Ranked Board', String(R.counts.board), `${R.counts.watchlist} watch · ${R.counts.outside} outside`, ''],
       ['Watchlist Cov', `${R.counts.watchlist}/${R.counts.watchlist}`, `floor ${fmtUsd(R.floor_usd)}`, 'farm'],
-      ['Comps Curve', `${R.fit.n} traded`, `slope ${R.fit.b.toFixed(2)} · R² ${R.fit.r2.toFixed(2)}`, ''],
+      ['Traded Comps', `${R.fit.n} traded`, `off-board · slope ${R.fit.b.toFixed(2)} · R² ${R.fit.r2.toFixed(2)}`, ''],
       ['LOO Med Error', `×${spreadX.toFixed(2)}`, `${R.fit.loo.med.toFixed(3)} dex (base ×${baseX.toFixed(2)})`, ''],
       ['LOO Within 3×', `${(R.fit.loo.within3 * 100).toFixed(1)}%`, `base ${(R.fit.baseline.within3 * 100).toFixed(1)}%`, 'farm'],
       ['FARM Verdicts', String(farmCount), `at $${R.constants.position} default pos`, 'farm'],
@@ -174,49 +178,76 @@
     const secInfo = R.fit.cats[r.sector] || { label: r.sector || 'Other', n: 0 };
     const s1 = p.curve, s2 = s1 * p.cat, s3 = s2 * p.growth, s4 = s3 * p.maturity, s5 = s4 * p.family;
     const pos = state.posBySlug[r.slug] || r.farm.position_usd;
-    const fp = M.farmPlan({ name: r.name, category: r.category, chains: r.chains, tvl_usd: r.tvl_usd }, r.implied, r.age, pos);
+    const fp = M.farmPlan(
+      { name: r.name, category: r.category, chains: r.chains, tvl_usd: r.tvl_usd },
+      r.implied, r.age, pos, { share: state.share / 100, gasMult: state.gasMult },
+    );
     const vCls = fp.verdict === 'FARM' ? 'pill-farm' : fp.verdict === 'THIN' ? 'pill-thin' : 'pill-skip';
 
     $('d-body').innerHTML = `
-      <div class="d-box">
-        <h3>Implied Launch Valuation</h3>
-        <div class="d-hero"><span class="d-hero-val">${fmtUsd(r.implied)}</span><span class="muted">50% LOO band: ${fmtUsd(r.band[0])} &ndash; ${fmtUsd(r.band[1])}</span></div>
-        <table class="waterfall" style="margin-top:8px">
-          <tr><td>1. Log-log curve @ TVL (${fmtUsd(r.tvl_usd)})</td><td class="num muted">baseline</td><td class="num">${fmtUsd(s1)}</td></tr>
-          <tr><td>2. Sector effect (${esc(secInfo.label || r.sector)}, n=${secInfo.n})</td><td class="num">&times;${p.cat.toFixed(2)}</td><td class="num">${fmtUsd(s2)}</td></tr>
-          <tr><td>3. 7d growth (${p.gpct >= 0 ? '+' : ''}${p.gpct.toFixed(1)}% clamped)</td><td class="num">&times;${p.growth.toFixed(3)}</td><td class="num">${fmtUsd(s3)}</td></tr>
-          <tr><td>4. Age maturity (${r.age === null ? 'unknown' : r.age + 'd'})</td><td class="num">&times;${p.maturity.toFixed(3)}</td><td class="num">${fmtUsd(s4)}</td></tr>
-          <tr><td>5. Family name collision</td><td class="num">&times;${p.family.toFixed(2)}</td><td class="num">${fmtUsd(s5)}</td></tr>
-          <tr><td>6. Pre-token launch haircut</td><td class="num">&times;${p.haircut.toFixed(2)}</td><td class="num">${fmtUsd(r.implied)}</td></tr>
-        </table>
-      </div>
-      <div class="d-box">
-        <h3>Snapshot Inputs</h3>
-        <div class="inputs-grid">
-          <div class="in-item"><div class="k">TVL</div><div class="v">${fmtUsd(r.tvl_usd)}</div></div>
-          <div class="in-item"><div class="k">7d Change</div><div class="v">${fmtPct(r.change_7d)}</div></div>
-          <div class="in-item"><div class="k">Listed At</div><div class="v">${esc(r.listed_at || 'null')}</div></div>
-          <div class="in-item"><div class="k">Age</div><div class="v">${r.age === null ? 'unknown' : r.age + ' days'}</div></div>
-          <div class="in-item"><div class="k">Value / TVL</div><div class="v">${(r.implied / r.tvl_usd).toFixed(2)}x</div></div>
-          <div class="in-item"><div class="k">Token Record</div><div class="v">records no token</div></div>
+      <div class="d-col">
+        <div class="d-box">
+          <h3>Implied Launch Valuation</h3>
+          <div class="d-hero"><span class="d-hero-val">${fmtUsd(r.implied)}</span><span class="muted">50% LOO band: ${fmtUsd(r.band[0])} &ndash; ${fmtUsd(r.band[1])}</span></div>
+          <table class="waterfall" style="margin-top:8px">
+            <tr><td>1. Log-log curve @ TVL (${fmtUsd(r.tvl_usd)})</td><td class="num muted">baseline</td><td class="num">${fmtUsd(s1)}</td></tr>
+            <tr><td>2. Sector effect (${esc(secInfo.label || r.sector)}, n=${secInfo.n})</td><td class="num">&times;${p.cat.toFixed(2)}</td><td class="num">${fmtUsd(s2)}</td></tr>
+            <tr><td>3. 7d growth (${p.gpct >= 0 ? '+' : ''}${p.gpct.toFixed(1)}% clamped)</td><td class="num">&times;${p.growth.toFixed(3)}</td><td class="num">${fmtUsd(s3)}</td></tr>
+            <tr><td>4. Age maturity (${r.age === null ? 'unknown' : r.age + 'd'})</td><td class="num">&times;${p.maturity.toFixed(3)}</td><td class="num">${fmtUsd(s4)}</td></tr>
+            <tr><td>5. Family name collision</td><td class="num">&times;${p.family.toFixed(2)}</td><td class="num">${fmtUsd(s5)}</td></tr>
+            <tr><td>6. Pre-token launch haircut</td><td class="num">&times;${p.haircut.toFixed(2)}</td><td class="num">${fmtUsd(r.implied)}</td></tr>
+          </table>
+        </div>
+        <div class="d-box">
+          <h3>Snapshot Inputs</h3>
+          <div class="inputs-grid">
+            <div class="in-item"><div class="k">TVL</div><div class="v">${fmtUsd(r.tvl_usd)}</div></div>
+            <div class="in-item"><div class="k">7d Change</div><div class="v">${fmtPct(r.change_7d)}</div></div>
+            <div class="in-item"><div class="k">Listed At</div><div class="v">${esc(r.listed_at || 'null')}</div></div>
+            <div class="in-item"><div class="k">Days w/o token</div><div class="v">${r.age === null ? 'unknown' : r.age + ' days'}</div></div>
+            <div class="in-item"><div class="k">Value / TVL</div><div class="v">${(r.implied / r.tvl_usd).toFixed(2)}x</div></div>
+            <div class="in-item"><div class="k">Token Record</div><div class="v">records no token</div></div>
+          </div>
         </div>
       </div>
-      <div class="d-box">
-        <div class="farm-head"><h3 style="margin:0">Farm Plan (${esc(fp.chain)})</h3><label class="pos-ctl">Position $ <input id="d-pos" type="number" min="50" max="1000000" step="50" value="${pos}"></label></div>
-        <div class="verdict-box"><div><span class="pill ${vCls}">${fp.verdict}</span><span style="margin-left:6px">Est. drop <strong>$${fp.expected_drop_usd.toFixed(2)}</strong> vs cost <strong>$${fp.cost_usd.toFixed(2)}</strong> (${fp.ratio.toFixed(1)}x)</span></div><span class="muted">${fp.hold_days}d hold</span></div>
-        <ol class="steps">${fp.steps.map((s, idx) => `<li class="step"><div class="step-top"><span class="step-title">${idx + 1}. ${esc(s.t)}</span><span class="step-chips"><span class="pill">$${s.c.toFixed(2)}</span><span class="pill">${esc(s.m)}</span></span></div><p class="step-desc">${esc(s.d)}</p></li>`).join('')}</ol>
+      <div class="d-col">
+        <div class="d-box">
+          <h3>Farm Plan (${esc(fp.chain)})</h3>
+          <div class="ctl-row">
+            <label class="pos-ctl">Position $ <input id="d-pos" type="number" min="50" max="1000000" step="50" value="${pos}"></label>
+            <label class="pos-ctl">Airdrop % <input id="d-share" type="number" min="1" max="30" step="0.5" value="${state.share}"></label>
+            <label class="pos-ctl">Gas &times; <input id="d-gas" type="number" min="0.25" max="10" step="0.25" value="${state.gasMult}"></label>
+          </div>
+          <div class="verdict-box"><div><span class="pill ${vCls}">${fp.verdict}</span><span style="margin-left:6px">Est. drop <strong>$${fp.expected_drop_usd.toFixed(2)}</strong> vs cost <strong>$${fp.cost_usd.toFixed(2)}</strong> (${fp.ratio.toFixed(1)}x)</span></div><span class="muted">${fp.hold_days}d hold</span></div>
+          <div class="econ">
+            <div class="econ-cell"><div class="k">Break-even deposit</div><div class="v">${fmtUsd(fp.breakeven_usd)}</div></div>
+            <div class="econ-cell"><div class="k">FARM at &ge;</div><div class="v">${fmtUsd(fp.farm_at_usd)}</div></div>
+            <div class="econ-cell"><div class="k">Active time</div><div class="v">${fmtMins(fp.active_min)}</div></div>
+            <div class="econ-cell"><div class="k">Capital at risk</div><div class="v">${fmtUsd(pos)} &middot; ${fp.hold_days}d hold</div></div>
+          </div>
+          <ol class="steps">${fp.steps.map((s, idx) => `<li class="step"><div class="step-top"><span class="step-title">${idx + 1}. ${esc(s.t)}</span><span class="step-chips"><span class="pill">$${s.c.toFixed(2)}</span><span class="pill">${esc(s.m)}</span></span></div><p class="step-desc">${esc(s.d)}</p></li>`).join('')}</ol>
+        </div>
       </div>`;
 
-    const posEl = $('d-pos');
-    if (posEl) posEl.addEventListener('input', () => {
-      const v = Number(posEl.value);
-      if (Number.isFinite(v) && v >= 50) {
-        state.posBySlug[r.slug] = v;
-        renderDrawer();
-        const ni = $('d-pos');
-        if (ni) { ni.focus(); ni.selectionStart = ni.selectionEnd = ni.value.length; }
-      }
-    });
+    const bindCtl = (id, min, max, apply) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        const v = Number(el.value);
+        if (Number.isFinite(v) && v >= min && v <= max) {
+          apply(v);
+          renderDrawer();
+          const ni = $(id);
+          if (ni) {
+            ni.focus();
+            try { ni.selectionStart = ni.selectionEnd = ni.value.length; } catch (_) {}
+          }
+        }
+      });
+    };
+    bindCtl('d-pos', 50, 1000000, (v) => { state.posBySlug[r.slug] = v; });
+    bindCtl('d-share', 1, 30, (v) => { state.share = v; });
+    bindCtl('d-gas', 0.25, 10, (v) => { state.gasMult = v; });
   }
 
   function renderComps() {

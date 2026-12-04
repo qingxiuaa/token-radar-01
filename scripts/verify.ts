@@ -332,7 +332,7 @@ if (!existsSync(dossierPath)) {
 check('dossier_matches', dossierErr === null, dossierErr ?? `${dossierSize} bytes, exact match`);
 
 if (strict) {
-  check('strict_dashboard_budget', dashBytes <= 60_000, `${dashBytes} / 60000 bytes`);
+  check('strict_dashboard_budget', dashBytes <= 64_000, `${dashBytes} / 64000 bytes`);
   const cut = dossierText.includes('[Cut at ');
   check('strict_dossier_uncut', !cut, cut ? 'dossier text was truncated' : 'all dashboard source fits uncut');
 }

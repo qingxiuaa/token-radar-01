@@ -232,68 +232,77 @@
 
   function middleSteps(p, grp, chain, gas, pos) {
     const n = p.name, g = r2(gas);
-    const step = (t, d, c, m) => ({ t, d, c, m });
+    const step = (t, d, c, m, a) => ({ t, d, c, m, a });
     if (grp === 'vault') return [
-      step('Primary deposit', `Deposit $${pos} into a ${n} stablecoin vault on ${chain} and keep the receipt shares active.`, g, '10 min'),
-      step('Secondary diversification', `Split 20% ($${Math.round(pos * 0.2)}) into a second ${n} vault on ${chain} to qualify across strategies.`, g, '10 min'),
+      step('Primary deposit', `Deposit $${pos} into a ${n} stablecoin vault on ${chain} and keep the receipt shares active.`, g, '10 min', 10),
+      step('Secondary diversification', `Split 20% ($${Math.round(pos * 0.2)}) into a second ${n} vault on ${chain} to qualify across strategies.`, g, '10 min', 10),
     ];
     if (grp === 'credit') return [
-      step('Collateral supply', `Supply $${pos} of USDC to ${n} on ${chain} as lending collateral.`, g, '10 min'),
-      step('Conservative borrow loop', `Borrow 20-25% against your ${n} collateral while keeping LTV below 30%, and repay a small slice every two weeks.`, g, '10 min'),
+      step('Collateral supply', `Supply $${pos} of USDC to ${n} on ${chain} as lending collateral.`, g, '10 min', 10),
+      step('Conservative borrow loop', `Borrow 20-25% against your ${n} collateral while keeping LTV below 30%, and repay a small slice every two weeks.`, g, '10 min', 10),
     ];
     if (grp === 'trade') return p.category === 'Dexs'
       ? [
-          step('Liquidity provision', `Add $${pos} of balanced liquidity to ${n}'s main pool on ${chain} and keep LP active.`, g, '15 min'),
-          step('Qualifying swap volume', `Execute 4 organic swaps of about $100 each on ${n} (${chain}) including ~0.3% swap fees.`, r2(gas + 1.2), '15 min'),
+          step('Liquidity provision', `Add $${pos} of balanced liquidity to ${n}'s main pool on ${chain} and keep LP active.`, g, '15 min', 15),
+          step('Qualifying swap volume', `Execute 4 organic swaps of about $100 each on ${n} (${chain}) including ~0.3% swap fees.`, r2(gas + 1.2), '15 min', 15),
         ]
       : [
-          step('Margin deposit', `Deposit $${pos} as trading margin into ${n} on ${chain}.`, g, '10 min'),
-          step('Low-notional activity', `Open and close one hedged position at <=$100 notional per week on ${n} to build volume.`, g, '10 min'),
+          step('Margin deposit', `Deposit $${pos} as trading margin into ${n} on ${chain}.`, g, '10 min', 10),
+          step('Low-notional activity', `Open and close one hedged position at <=$100 notional per week on ${n} to build volume.`, g, '10 min', 10),
         ];
     if (grp === 'stable') return [
-      step('Mint or deposit stable', `Mint or deposit $${pos} of ${n}'s yield-bearing stablecoin on ${chain}.`, g, '10 min'),
-      step('External venue deployment', `Deploy the ${n} asset in one external DeFi integration listed in ${n}'s documentation on ${chain}.`, g, '15 min'),
+      step('Mint or deposit stable', `Mint or deposit $${pos} of ${n}'s yield-bearing stablecoin on ${chain}.`, g, '10 min', 10),
+      step('External venue deployment', `Deploy the ${n} asset in one external DeFi integration listed in ${n}'s documentation on ${chain}.`, g, '15 min', 15),
     ];
     if (grp === 'rwa') return [
-      step('Onboarding & subscription', `Complete ${n} onboarding (KYC may take 1-3 days) and subscribe at the protocol minimum or $${pos} on ${chain}.`, g, '1-3 days onboarding'),
-      step('Points registration', `Link your wallet in ${n}'s official points or rewards portal on ${chain} to verify position tracking.`, g, '10 min'),
+      step('Onboarding & subscription', `Complete ${n} onboarding (KYC may take 1-3 days) and subscribe at the protocol minimum or $${pos} on ${chain}.`, g, '1-3 days onboarding', 30),
+      step('Points registration', `Link your wallet in ${n}'s official points or rewards portal on ${chain} to verify position tracking.`, g, '10 min', 10),
     ];
     if (grp === 'restake') return [
-      step('Asset staking', `Stake $${pos} of the supported collateral asset into ${n} on ${chain}.`, g, '10 min'),
-      step('Operator delegation', `Delegate the staked ${n} position to an active operator on ${chain} to accrue restaking points.`, g, '10 min'),
+      step('Asset staking', `Stake $${pos} of the supported collateral asset into ${n} on ${chain}.`, g, '10 min', 10),
+      step('Operator delegation', `Delegate the staked ${n} position to an active operator on ${chain} to accrue restaking points.`, g, '10 min', 10),
     ];
     if (grp === 'chain') return p.category === 'Payments'
       ? [
-          step('Open payment channel', `Fund $${pos} and open one payment channel on ${n} (${chain}).`, g, '20 min'),
-          step('Route payments', `Route several small test payments across ${n} to establish active channel history.`, g, '15 min'),
+          step('Open payment channel', `Fund $${pos} and open one payment channel on ${n} (${chain}).`, g, '20 min', 20),
+          step('Route payments', `Route several small test payments across ${n} to establish active channel history.`, g, '15 min', 15),
         ]
       : [
-          step('Bridge & swap', `Bridge $${pos} onto ${chain} for ${n} and execute one native swap on the network.`, g, '15 min'),
-          step('Network LP anchor', `Provide a modest LP position in a core pool on ${n} (${chain}) so capital stays sticky.`, g, '10 min'),
+          step('Bridge & swap', `Bridge $${pos} onto ${chain} for ${n} and execute one native swap on the network.`, g, '15 min', 15),
+          step('Network LP anchor', `Provide a modest LP position in a core pool on ${n} (${chain}) so capital stays sticky.`, g, '10 min', 10),
         ];
     return [
-      step('Core deposit', `Deposit $${pos} into ${n}'s primary contract on ${chain} and verify the balance on-chain.`, g, '10 min'),
-      step('Secondary interaction', `Complete one additional qualifying action supported by ${n} on ${chain} (claim, vote, or rebalance).`, g, '10 min'),
+      step('Core deposit', `Deposit $${pos} into ${n}'s primary contract on ${chain} and verify the balance on-chain.`, g, '10 min', 10),
+      step('Secondary interaction', `Complete one additional qualifying action supported by ${n} on ${chain} (claim, vote, or rebalance).`, g, '10 min', 10),
     ];
   }
 
-  function farmPlan(p, implied, age, position) {
+  function farmPlan(p, implied, age, position, opts) {
+    const o = opts || {};
     const pos = typeof position === 'number' && Number.isFinite(position) && position > 0 ? position : C.position;
-    const { chain, gas } = pickChain(p.chains);
+    const share = typeof o.share === 'number' && Number.isFinite(o.share) && o.share > 0 ? o.share : C.airdrop_share;
+    const gasMult = typeof o.gasMult === 'number' && Number.isFinite(o.gasMult) && o.gasMult > 0 ? o.gasMult : 1;
+    const picked = pickChain(p.chains);
+    const chain = picked.chain, gas = picked.gas * gasMult;
     const hold = age === null ? 60 : age < 180 ? 90 : age < 365 ? 60 : 45;
     const weeks = Math.ceil(hold / 7);
-    const drop = (implied * C.airdrop_share * pos) / p.tvl_usd;
+    const dropPerUsd = (implied * share) / p.tvl_usd;
+    const drop = dropPerUsd * pos;
     const grp = categoryGroup(p.category);
-    const s1 = { t: 'Wallet & funding', d: `Create a dedicated wallet for ${p.name} and bridge $${pos} of capital onto ${chain}.`, c: r2(2 * gas), m: '20 min' };
+    const s1 = { t: 'Wallet & funding', d: `Create a dedicated wallet for ${p.name} and bridge $${pos} of capital onto ${chain}.`, c: r2(2 * gas), m: '20 min', a: 20 };
     const [s2, s3] = middleSteps(p, grp, chain, gas, pos);
-    const s4 = { t: 'Weekly qualifying action', d: `Perform 1 qualifying on-chain action per week on ${p.name} (${chain}) across ${weeks} weeks.`, c: r2(gas * weeks), m: `5 min/week x ${weeks}` };
-    const s5 = { t: 'Hold & TVL monitor', d: `Hold for ${hold} days; exit early if ${p.name}'s weekly TVL falls more than 25%.`, c: 0, m: `${hold} days` };
+    const s4 = { t: 'Weekly qualifying action', d: `Perform 1 qualifying on-chain action per week on ${p.name} (${chain}) across ${weeks} weeks.`, c: r2(gas * weeks), m: `5 min/week x ${weeks}`, a: 5 * weeks };
+    const s5 = { t: 'Hold & TVL monitor', d: `Hold for ${hold} days; exit early if ${p.name}'s weekly TVL falls more than 25%.`, c: 0, m: `${hold} days`, a: 0 };
     const s6Cost = r2(2 * gas);
     const totalCost = r2(s1.c + s2.c + s3.c + s4.c + s6Cost);
     const ratio = totalCost > 0 ? drop / totalCost : 0;
     const verdict = ratio >= C.verdict.farm ? 'FARM' : ratio >= C.verdict.thin ? 'THIN' : 'SKIP';
-    const s6 = { t: 'Claim & unwind', d: `Est. $${drop.toFixed(2)} drop vs $${totalCost.toFixed(2)} gas/fees on $${pos} position; verify claims only on ${p.name}'s official site and ignore DM links.`, c: s6Cost, m: '15 min' };
-    return { chain, gas, grp, position_usd: pos, hold_days: hold, weeks, expected_drop_usd: r2(drop), cost_usd: totalCost, ratio: r2(ratio), verdict, steps: [s1, s2, s3, s4, s5, s6] };
+    const s6 = { t: 'Claim & unwind', d: `Est. $${drop.toFixed(2)} drop vs $${totalCost.toFixed(2)} gas/fees on $${pos} position; verify claims only on ${p.name}'s official site and ignore DM links.`, c: s6Cost, m: '15 min', a: 15 };
+    const steps = [s1, s2, s3, s4, s5, s6];
+    const active_min = steps.reduce((sum, s) => sum + (s.a || 0), 0);
+    const breakeven_usd = dropPerUsd > 0 ? Math.round(totalCost / dropPerUsd) : 0;
+    const farm_at_usd = Math.round(C.verdict.farm * breakeven_usd);
+    return { chain, gas, grp, position_usd: pos, hold_days: hold, weeks, expected_drop_usd: r2(drop), cost_usd: totalCost, ratio: r2(ratio), verdict, active_min, breakeven_usd, farm_at_usd, share, gas_mult: gasMult, steps };
   }
 
   function stepText(s) {
@@ -327,7 +336,7 @@
       age_days: sc.age, watchlist: watch, family_flag: fam, token_status: 'records no token',
       value_parts: { curve_usd: Math.round(sc.curve), cat_mult: r4(sc.cat_mult), growth_pct: r4(sc.growth_pct), growth_mult: r4(sc.growth_mult), maturity_mult: r4(sc.maturity_mult), family_mult: r4(sc.family_mult), haircut: sc.haircut },
       band: sc.band,
-      farm: { chain: fp.chain, verdict: fp.verdict, expected_drop_usd: fp.expected_drop_usd, cost_usd: fp.cost_usd, position_usd: fp.position_usd, hold_days: fp.hold_days },
+      farm: { chain: fp.chain, verdict: fp.verdict, expected_drop_usd: fp.expected_drop_usd, cost_usd: fp.cost_usd, position_usd: fp.position_usd, hold_days: fp.hold_days, breakeven_usd: fp.breakeven_usd, farm_at_usd: fp.farm_at_usd, active_min: fp.active_min },
     }));
 
     const rows = scored.map(({ p, fam, watch, sc, fp }, idx) => ({

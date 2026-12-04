@@ -50,7 +50,7 @@
 <th data-sort="chain" aria-sort="none">Chains</th>
 <th data-sort="tvl" aria-sort="none" class="num">TVL</th>
 <th data-sort="chg" aria-sort="none" class="num">7d %</th>
-<th data-sort="age" aria-sort="none" class="num">Age</th>
+<th data-sort="age" aria-sort="none" class="num" title="Days since DefiLlama began tracking it with no token recorded">No-token days</th>
 <th data-sort="implied" aria-sort="none" class="num">Implied Value</th>
 <th data-sort="ratio" aria-sort="none" class="num">Val/TVL</th>
 <th data-sort="drop" aria-sort="none" class="num">Drop/$1k</th>
@@ -91,7 +91,7 @@ implied   = round(curve * sector_m * growth * maturity * family * 0.7)</pre>
 <ul class="assump-list">
 <li><strong>Chain pick:</strong> lowest gas chain in protocol list (Ethereum $3, Bitcoin $2, Tron $1.5, L2/alt $0.25 per tx).</li>
 <li><strong>Verdicts:</strong> <code>FARM</code> &ge; 3.0x cost, <code>THIN</code> 1.0x-3.0x, <code>SKIP</code> &lt; 1.0x.</li>
-<li><strong>Live sandbox:</strong> adjust position size inside any detail drawer to recompute steps, cost, and verdict.</li>
+<li><strong>Live sandbox:</strong> adjust position, airdrop share and gas multiplier inside any detail drawer; break-even and FARM-threshold deposits recompute live via model.js farmPlan.</li>
 </ul>
 </article>
 </div>
