@@ -312,7 +312,7 @@
               <tr><td>In-sample R&sup2; / SD</td><td class="num" colspan="2">${R.fit.r2.toFixed(3)} / ${R.fit.resid_sd.toFixed(3)} dex</td></tr>
             </tbody>
           </table>
-          <h2>Shrunk Sector Multipliers (8 sectors, n0=${R.constants.n0})</h2>
+          <h2>Joint Huber-Ridge Sector Multipliers (&delta;=${R.constants.huber_delta}, &lambda;=${R.constants.ridge_lambda})</h2>
           <div style="border:1px solid var(--line);border-radius:4px">
             <table class="stat-tbl" style="margin:0">
               <thead><tr><th>Sector</th><th class="num">n</th><th class="num">Mult</th></tr></thead>
@@ -354,7 +354,7 @@
       ${tr2(`Eligible ranked board (${c.watchlist} watchlist + ${c.outside} outside watchlist)`, c.board, 'pos')}
     </table>`;
     $('method-constants').innerHTML = `<table class="stat-tbl">
-      ${tr2('Sector shrinkage (8 sectors, n0 / clip)', `${k.n0} / &plusmn;${k.clip} dex`)}
+      ${tr2('Joint Huber-Ridge (&delta; / &lambda; / iters)', `${k.huber_delta} dex / ${k.ridge_lambda} / ${k.irls_iters}`)}
       ${tr2('7d growth clamp &amp; weight', `${k.growth.floor}%..+${k.growth.cap}% &middot; ${k.growth.weight}`)}
       ${tr2('Maturity range / unknown age', `${k.maturity.floor}..${(k.maturity.floor + k.maturity.range).toFixed(1)} (${k.maturity.days}d) / ${k.maturity.unknown}`)}
       ${tr2('Family collision / Launch haircut', `${k.family_mult}x / ${k.haircut}x`)}

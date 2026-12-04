@@ -2,14 +2,15 @@
   'use strict';
 
   const C = {
-    version: 'radar-fit-3',
+    version: 'radar-fit-4',
     comps_exclude: ['CEX'],
     exclude_categories: ['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX'],
     version_re: /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/,
     wrapped_re: /\b(wrapped|staked|staking)\b/i,
     exchange_re: /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)/,
-    n0: 10,
-    clip: 1,
+    huber_delta: 0.7,
+    ridge_lambda: 20,
+    irls_iters: 30,
     growth: { floor: -30, cap: 30, weight: 0.5 },
     maturity: { floor: 0.8, range: 0.3, days: 730, unknown: 0.95 },
     family_mult: 0.5,
@@ -42,6 +43,7 @@
     chain: 'Infra & Chain',
     other: 'Other',
   };
+  const SECTORS = Object.keys(SECTOR_LABELS);
 
   const DAY_MS = 86_400_000;
   const LOG10 = Math.log10;
@@ -86,47 +88,49 @@
     return p.mcap_usd !== null && p.mcap_usd > 0 && (p.gecko_id !== null || p.symbol !== null) && !C.comps_exclude.includes(p.category);
   }
 
-  function fitCurve(comps) {
-    const n = comps.length;
-    let mx = 0, my = 0;
-    for (const p of comps) { mx += LOG10(p.tvl_usd); my += LOG10(p.mcap_usd); }
-    mx /= n; my /= n;
-    let sxy = 0, sxx = 0, syy = 0;
-    for (const p of comps) {
-      const dx = LOG10(p.tvl_usd) - mx, dy = LOG10(p.mcap_usd) - my;
-      sxy += dx * dy; sxx += dx * dx; syy += dy * dy;
-    }
-    const b = sxx > 0 ? sxy / sxx : 0;
-    const a = my - b * mx;
-    const r2Val = sxx > 0 && syy > 0 ? (sxy * sxy) / (sxx * syy) : 0;
-    let rss = 0;
-    for (const p of comps) {
-      const err = LOG10(p.mcap_usd) - (a + b * LOG10(p.tvl_usd));
-      rss += err * err;
-    }
-    return { n, a, b, r2: r2Val, resid_sd: n > 2 ? Math.sqrt(rss / (n - 2)) : 0 };
-  }
-
-  function catEffects(comps, curve) {
-    const buckets = Object.create(null);
-    for (const p of comps) {
-      const grp = categoryGroup(p.category);
-      const resid = clamp(LOG10(p.mcap_usd) - (curve.a + curve.b * LOG10(p.tvl_usd)), -C.clip, C.clip);
-      const b = buckets[grp] || (buckets[grp] = { sum: 0, n: 0 });
-      b.sum += resid; b.n += 1;
-    }
-    const out = Object.create(null);
-    for (const k of Object.keys(buckets).sort(cmpStr)) {
-      const b = buckets[k];
-      const effect = b.sum / (b.n + C.n0);
-      out[k] = { n: b.n, effect, mult: Math.pow(10, effect), label: SECTOR_LABELS[k] || k };
-    }
-    return out;
-  }
-
   function fitModel(comps) {
-    const curve = fitCurve(comps);
-    return { curve, cats: catEffects(comps, curve) };
+    const n = comps.length;
+    const xs = new Array(n), ys = new Array(n), gs = new Array(n), w = new Array(n).fill(1);
+    const cnt = Object.create(null), u = Object.create(null);
+    for (const s of SECTORS) { cnt[s] = 0; u[s] = 0; }
+    for (let i = 0; i < n; i++) {
+      xs[i] = LOG10(comps[i].tvl_usd);
+      ys[i] = LOG10(comps[i].mcap_usd);
+      const g = categoryGroup(comps[i].category);
+      gs[i] = g;
+      cnt[g] += 1;
+    }
+    let a = 0, b = 0;
+    const delta = C.huber_delta, lam = C.ridge_lambda;
+    for (let it = 0; it < C.irls_iters; it++) {
+      let sw = 0, mx = 0, my = 0;
+      for (let i = 0; i < n; i++) { sw += w[i]; mx += w[i] * xs[i]; my += w[i] * (ys[i] - u[gs[i]]); }
+      mx /= sw; my /= sw;
+      let sxy = 0, sxx = 0;
+      for (let i = 0; i < n; i++) { const dx = xs[i] - mx; sxy += w[i] * dx * ((ys[i] - u[gs[i]]) - my); sxx += w[i] * dx * dx; }
+      b = sxx > 0 ? sxy / sxx : 0;
+      a = my - b * mx;
+      const num = Object.create(null), den = Object.create(null);
+      for (const s of SECTORS) { num[s] = 0; den[s] = lam; }
+      for (let i = 0; i < n; i++) { const g = gs[i]; num[g] += w[i] * (ys[i] - a - b * xs[i]); den[g] += w[i]; }
+      for (const s of SECTORS) u[s] = num[s] / den[s];
+      for (let i = 0; i < n; i++) {
+        const e = Math.abs(ys[i] - (a + b * xs[i] + u[gs[i]]));
+        w[i] = e <= delta ? 1 : delta / e;
+      }
+    }
+    const myAll = ys.reduce((p, q) => p + q, 0) / (n || 1);
+    let rss = 0, tss = 0;
+    for (let i = 0; i < n; i++) {
+      const e = ys[i] - (a + b * xs[i] + u[gs[i]]);
+      rss += e * e;
+      tss += (ys[i] - myAll) * (ys[i] - myAll);
+    }
+    const cats = Object.create(null);
+    for (const s of SECTORS.slice().sort(cmpStr)) {
+      if (cnt[s] > 0) cats[s] = { n: cnt[s], effect: u[s], mult: Math.pow(10, u[s]), label: SECTOR_LABELS[s] || s };
+    }
+    return { curve: { n, a, b, r2: tss > 0 ? 1 - rss / tss : 0, resid_sd: n > 2 ? Math.sqrt(rss / (n - 2)) : 0 }, cats };
   }
 
   function predictLog(p, m) {
@@ -371,7 +375,7 @@
   }
 
   root.RadarModel = {
-    C, SECTOR_LABELS, categoryGroup, ageDays, recordsToken, setAside, familyWords, isComp, fitCurve, catEffects, fitModel,
+    C, SECTOR_LABELS, categoryGroup, ageDays, recordsToken, setAside, familyWords, isComp, fitModel,
     predictLog, looValidate, baselineMetrics, score, farmPlan, stepText, buildRadar,
   };
 })(globalThis);
